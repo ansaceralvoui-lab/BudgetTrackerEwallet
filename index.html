@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <title>Budget Tracker</title>
+
+    <link rel="manifest" href="manifest.json">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+    <style>
+        body {
+            font-family: Arial;
+            background: #f4f4f4;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+
+        .container {
+            background: white;
+            padding: 20px;
+            width: 300px;
+            border-radius: 10px;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.2);
+        }
+
+        input {
+            width: 100%;
+            padding: 8px;
+            margin-top: 5px;
+        }
+
+        button {
+            width: 100%;
+            padding: 8px;
+            margin-top: 5px;
+        }
+
+        li {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 5px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="container">
+
+        <h2>Budget Tracker</h2>
+
+        <h3>Total: ₱<span id="total">0</span></h3>
+
+        <h3>E-Wallet: ₱<span id="wallet">0</span></h3>
+
+        <input id="item" placeholder="Item name">
+        <input id="amount" type="number" placeholder="Amount">
+
+        <button onclick="addItem()">Add</button>
+        <button onclick="resetAll()">Reset</button>
+
+        <button onclick="predictBudget()">Predict Budget </button>
+
+        <ul id="list"></ul>
+
+    </div>
+
+    <script>
+
+        const SB_URL = "https://hxlpzvgzwjqjfvyujwzi.supabase.co";
+        const SB_KEY = "sb_publishable_OaSksRDw1XXS7KM6lRzekg_aQd6Krtl";
+
+        const sb = supabase.createClient(SB_URL, SB_KEY);
+
+        let wallet = localStorage.getItem("wallet") || 0;
+        wallet = parseFloat(wallet);
+
+        document.getElementById("wallet").innerText = wallet.toFixed(2);
+
+        function saveLocal(data) {
+            localStorage.setItem("budget_backup", JSON.stringify(data));
+        }
+
+        function loadLocal() {
+            return JSON.parse(localStorage.getItem("budget_backup")) || [];
+        }
+
+        async function showData() {
+
+            let { data } = await sb.from("budgetdb").select("*");
+
+            saveLocal(data);
+
+            let list = document.getElementById("list");
+            list.innerHTML = "";
+
+            let total = 0;
+
+            data.forEach(item => {
+
+                total += item.amount;
+
+                let li = document.createElement("li");
+
+                li.innerHTML = `${item.item} ₱${item.amount}
+<button onclick="deleteItem(${item.id})">X</button>`;
+
+                list.appendChild(li);
+
+            });
+
+            document.getElementById("total").innerText = total.toFixed(2);
+
+        }
+
+        async function addItem() {
+
+            let name = document.getElementById("item").value;
+            let amount = parseFloat(document.getElementById("amount").value);
+
+            if (name && amount) {
+
+                await sb.from("budgetdb").insert([
+                    { item: name, amount: amount }
+                ]);
+
+                document.getElementById("item").value = "";
+                document.getElementById("amount").value = "";
+
+                showData();
+
+            }
+
+        }
+
+        async function deleteItem(id) {
+
+            await sb.from("budgetdb").delete().eq("id", id);
+
+            showData();
+
+        }
+
+        async function resetAll() {
+
+            await sb.from("budgetdb").delete().neq("id", 0);
+
+            showData();
+
+        }
+
+        function predictBudget() {
+
+            let data = loadLocal();
+
+            let total = 0;
+
+            data.forEach(i => total += i.amount);
+
+            let savings = total * 0.20;
+
+            wallet = wallet + savings;
+
+            localStorage.setItem("wallet", wallet);
+
+            document.getElementById("wallet").innerText = wallet.toFixed(2);
+
+            alert(
+                "Budget Prediction\n\n" +
+                "Total Expenses: ₱" + total.toFixed(2) +
+                "\nPredicted Savings (20%): ₱" + savings.toFixed(2) +
+                "\nSaved to E-Wallet"
+            );
+
+        }
+
+        showData();
+
+        if ("serviceWorker" in navigator) {
+            navigator.serviceWorker.register("service-worker.js");
+        }
+
+    </script>
+
+</body>
+
+</html>
